@@ -1,15 +1,41 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css");
 @import "tailwindcss";
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-pretendard: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  
+  /* Linkbrary 공통 색상 시스템 */
+  /* Base Colors */
+  --color-black: #111111;
+  --color-white: #ffffff;
+  --color-point: #6d6afe;
+  
+  /* Gray Scale */
+  --color-gray-100: #f5f5f5;
+  --color-gray-200: #e6e6e6;
+  --color-gray-300: #d9d9d9;
+  --color-gray-400: #b3b3b3;
+  --color-gray-500: #757575;
+  --color-gray-600: #444444;
+  --color-gray-700: #383838;
+  --color-gray-800: #2c2c2c;
+  --color-gray-900: #1e1e1e;
+  
+  /* System Colors */
+  --color-success: #1fecc6;
+  --color-error: #ff3235;
+  
+  /* Fonts */
+  --font-sans: var(--font-pretendard);
+  --font-mono: "Pretendard", monospace;
+  
+  /* Custom Breakpoints */
+  --breakpoint-sm: 390px;   /* 모바일 (피그마 기준) */
+  --breakpoint-md: 768px;   /* 태블릿 시작 */
+  --breakpoint-lg: 1200px;  /* PC 시작 */
+  --breakpoint-xl: 1920px;  /* PC 최대 (피그마 기준) */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,5 +48,248 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-pretendard);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 공통 텍스트 스타일 */
+/* 1. Title hero */
+.text-title-hero-lg-bold {
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-title-hero-lg-regular {
+  font-size: 56px;
+  font-weight: 400;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-title-hero-sm-bold {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-title-hero-sm-regular {
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+/* 2. Heading */
+.text-heading-lg-bold {
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-heading-sm-bold {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-heading-sm-semibold {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-heading-sm-regular {
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+/* 3. Title page */
+.text-title-page-bold {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+.text-title-page-semibold {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 120%;
+  font-family: var(--font-pretendard);
+}
+
+/* 4. Body */
+.text-body-2xl-bold {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-2xl-semibold {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-2xl-medium {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-2xl-regular {
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xl-bold {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xl-semibold {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xl-medium {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xl-regular {
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-base-bold {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-base-semibold {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-base-medium {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-base-regular {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-sm-bold {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-sm-semibold {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-sm-medium {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-sm-regular {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xs-medium {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+.text-body-xs-regular {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 140%;
+  font-family: var(--font-pretendard);
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+/* Footer 반응형 패딩 강제 적용 - 피그마 기준: 390px(모바일), 1199px(태블릿), 1920px(PC) */
+.footer-content-padding {
+  /* 모바일: 768px 미만 (피그마 390px 기준) - 반응형 */
+  padding-left: clamp(16px, 5vw, 32px) !important;
+  padding-right: clamp(16px, 5vw, 32px) !important;
+}
+
+.footer-padding-top {
+  /* 모바일: 768px 미만 (피그마 390px 기준) */
+  padding-top: 32px !important;
+}
+
+@media (min-width: 768px) and (max-width: 1199px) {
+  /* 태블릿: 768px 이상 1199px 이하 (피그마 1199px 기준) - 반응형 패딩 */
+  .footer-content-padding {
+    padding-left: clamp(32px, 10vw, 104px) !important;
+    padding-right: clamp(32px, 10vw, 104px) !important;
+  }
+  .footer-padding-top {
+    padding-top: 35px !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  /* PC: 1200px 이상 (피그마 1920px 기준) - 반응형 */
+  .footer-content-padding {
+    padding-left: clamp(32px, 8vw, 104px) !important;
+    padding-right: clamp(32px, 8vw, 104px) !important;
+  }
+  .footer-padding-top {
+    padding-top: 35px !important;
+  }
 }
