@@ -127,16 +127,17 @@ function SharePageContent() {
       let total = 0;
       if (linksRes?.data) {
         let rawLinks: any[] = [];
-        if (Array.isArray(linksRes.data)) {
-          rawLinks = linksRes.data;
-          total = linksRes.data.length;
-        } else if (linksRes.data.list && Array.isArray(linksRes.data.list)) {
+        const responseData = linksRes.data as any;
+        if (Array.isArray(responseData)) {
+          rawLinks = responseData;
+          total = responseData.length;
+        } else if (responseData && typeof responseData === 'object' && 'list' in responseData && Array.isArray(responseData.list)) {
           // 응답이 { totalCount, list: [...] } 형태인 경우
-          rawLinks = linksRes.data.list;
-          total = linksRes.data.totalCount || 0;
+          rawLinks = responseData.list;
+          total = responseData.totalCount || 0;
         } else {
           // 단일 링크 객체인 경우
-          rawLinks = [linksRes.data];
+          rawLinks = [responseData];
           total = 1;
         }
         
@@ -156,12 +157,49 @@ function SharePageContent() {
       setLinks(linksData);
       setFolders(foldersData);
       setTotalCount(total);
-    } catch (error) {
-      console.error('Failed to load data:', error);
-      // 에러 발생 시 (인증 오류 포함) 더미 데이터 사용
+    } catch (error: any) {
+      // 에러 객체를 더 자세히 로깅
+      const errorStatus = error?.statusCode || error?.status;
+      const errorMessage = error?.message || String(error) || '알 수 없는 오류';
+      
+      console.error('Failed to load data:', {
+        error,
+        message: errorMessage,
+        statusCode: errorStatus,
+        response: error?.response,
+        toString: error?.toString(),
+        stack: error?.stack,
+        isAuthenticated,
+      });
+      
+      // 401 Unauthorized 에러 처리
+      if (errorStatus === 401) {
+        if (isAuthenticated) {
+          // 인증된 사용자가 401을 받으면 토큰이 만료되었거나 유효하지 않음
+          console.warn('인증 토큰이 만료되었거나 유효하지 않습니다. 로그아웃 처리합니다.');
+          logout();
+          // 로그인 페이지로 리다이렉트
+          router.push(`${ROUTES.LOGIN}?redirect=${encodeURIComponent('/share')}`);
+        } else {
+          // 인증되지 않은 경우 더미 데이터 사용
+          setFolders(DUMMY_FOLDERS);
+          setLinks(DUMMY_LINKS);
+          setTotalCount(0);
+        }
+        return; // 401 에러는 여기서 처리 완료
+      }
+      
+      // 그 외 에러 처리
       if (!isAuthenticated) {
+        // 인증되지 않은 경우 더미 데이터 사용
         setFolders(DUMMY_FOLDERS);
         setLinks(DUMMY_LINKS);
+        setTotalCount(0);
+      } else {
+        // 인증된 경우 빈 배열로 설정하여 UI가 깨지지 않도록 함
+        setLinks([]);
+        setFolders([]);
+        setTotalCount(0);
       }
     }
   };
@@ -242,12 +280,13 @@ function SharePageContent() {
         // API 응답 구조: { data: { totalCount, list: [...] } } 또는 { data: [...] }
         let linksData: Link[] = [];
         if (linksRes?.data) {
-          if (Array.isArray(linksRes.data)) {
-            linksData = linksRes.data;
-          } else if (linksRes.data.list && Array.isArray(linksRes.data.list)) {
-            linksData = linksRes.data.list;
+          const responseData = linksRes.data as any;
+          if (Array.isArray(responseData)) {
+            linksData = responseData;
+          } else if (responseData && typeof responseData === 'object' && 'list' in responseData && Array.isArray(responseData.list)) {
+            linksData = responseData.list;
           } else {
-            linksData = [linksRes.data];
+            linksData = [responseData];
           }
         }
         
@@ -288,9 +327,20 @@ function SharePageContent() {
       setNewFolderName('');
       setShowAddFolderModal(false);
       loadData();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to add folder:', error);
-      alert('폴더 추가에 실패했습니다.');
+      
+      // 401 Unauthorized 에러 처리
+      const errorStatus = error?.statusCode || error?.status;
+      if (errorStatus === 401) {
+        alert('로그인이 만료되었습니다. 다시 로그인해주세요.');
+        logout();
+        setShowAddFolderModal(false);
+        router.push(`${ROUTES.LOGIN}?redirect=${encodeURIComponent('/share')}`);
+        return;
+      }
+      
+      alert(error?.message || '폴더 추가에 실패했습니다.');
     }
   };
 
@@ -396,376 +446,549 @@ function SharePageContent() {
       {/* Contents */}
       <div className="flex flex-col items-center w-full p-0">
         {/* top - GNB + 링크 추가 섹션 */}
-        <div className="w-full max-w-[1440px] h-[321px] flex flex-col items-center bg-[#F0F6FF]">
-          {/* GNB */}
-          <div className="w-full h-[102px] flex-none">
-            <GNB
-              size="lg"
-              state={isAuthenticated ? "logged-in" : "default"}
-              variant="desktop"
-              onFavoriteClick={handleFavoriteClick}
-              onLogoutClick={logout}
-              onLoginClick={() => router.push(ROUTES.LOGIN)}
-              userName={user?.name && user.name.trim() ? user.name : undefined}
-              userEmail={user?.email || undefined}
-              userProfileImage={user?.imageSource || undefined}
-            />
+        <div className="w-full flex flex-col items-center bg-[#F0F6FF]">
+          {/* GNB - 반응형 */}
+          <div className="w-full flex-none">
+            {/* PC (lg+) */}
+            <div className="hidden lg:block">
+              <GNB
+                size="lg"
+                state={isAuthenticated ? "logged-in" : "default"}
+                variant="desktop"
+                onFavoriteClick={handleFavoriteClick}
+                onLogoutClick={logout}
+                onLoginClick={() => router.push(ROUTES.LOGIN)}
+                userName={user?.name && user.name.trim() ? user.name : undefined}
+                userEmail={user?.email || undefined}
+                userProfileImage={user?.imageSource || undefined}
+              />
+            </div>
+            {/* 태블릿 (md) */}
+            <div className="hidden md:block lg:hidden">
+              <GNB
+                size="md"
+                state={isAuthenticated ? "logged-in" : "default"}
+                variant="tablet"
+                onFavoriteClick={handleFavoriteClick}
+                onLogoutClick={logout}
+                onLoginClick={() => router.push(ROUTES.LOGIN)}
+                userName={user?.name && user.name.trim() ? user.name : undefined}
+                userEmail={user?.email || undefined}
+                userProfileImage={user?.imageSource || undefined}
+              />
+            </div>
+            {/* 모바일 */}
+            <div className="md:hidden">
+              <GNB
+                size="xs"
+                state={isAuthenticated ? "logged-in" : "default"}
+                variant="mobile"
+                onFavoriteClick={handleFavoriteClick}
+                onLogoutClick={logout}
+                onLoginClick={() => router.push(ROUTES.LOGIN)}
+                userName={user?.name && user.name.trim() ? user.name : undefined}
+                userEmail={user?.email || undefined}
+                userProfileImage={user?.imageSource || undefined}
+              />
+            </div>
           </div>
 
-          {/* Frame - 링크 추가 섹션 */}
-          <div 
-            className="flex flex-col items-start bg-[#F0F6FF] flex-none"
-            style={{
-              width: '1440px',
-              height: '219px',
-              padding: '60px 320px 90px',
-              gap: '8px',
-            }}
-          >
-            {/* add link */}
-            <AddLink
-              value={url}
-              onChange={setUrl}
-              onSubmit={handleSubmit}
-              placeholder="링크를 추가해 보세요"
-              size="lg"
-              disabled={isSubmitting}
-            />
+          {/* 링크 추가 섹션 - 반응형 */}
+          {/* PC (lg+) */}
+          <div className="hidden lg:flex flex-col items-center bg-[#F0F6FF] w-full" style={{ paddingTop: '60px', paddingBottom: '90px' }}>
+            <div className="w-full max-w-[1200px] flex justify-center px-4">
+              <AddLink
+                value={url}
+                onChange={setUrl}
+                onSubmit={handleSubmit}
+                placeholder="링크를 추가해 보세요"
+                size="lg"
+                disabled={isSubmitting}
+              />
+            </div>
+          </div>
+          {/* 태블릿 (md) */}
+          <div className="hidden md:flex lg:hidden flex-col items-center bg-[#F0F6FF] w-full" style={{ paddingTop: '60px', paddingBottom: '90px' }}>
+            <div className="w-full max-w-[698px] flex justify-center px-4">
+              <AddLink
+                value={url}
+                onChange={setUrl}
+                onSubmit={handleSubmit}
+                placeholder="링크를 추가해 보세요"
+                size="lg"
+                disabled={isSubmitting}
+              />
+            </div>
+          </div>
+          {/* 모바일 */}
+          <div className="md:hidden flex flex-col items-center bg-[#F0F6FF] w-full" style={{ paddingTop: '40px', paddingBottom: '60px' }}>
+            <div className="px-4 w-full flex justify-center">
+              <AddLink
+                value={url}
+                onChange={setUrl}
+                onSubmit={handleSubmit}
+                placeholder="링크를 추가해 보세요"
+                size="sm"
+                disabled={isSubmitting}
+              />
+            </div>
           </div>
         </div>
 
-        {/* Frame 2608797 - 검색 바 + 폴더 목록 + 링크 카드 영역 */}
-        <div 
-          className="flex flex-col items-start flex-none"
-          style={{
-            width: '1060px',
-            marginTop: '40px',
-          }}
-        >
-          {/* search bar */}
-          <div 
-            className="box-border flex flex-row items-center bg-[#F5F5F5] rounded-[10px] flex-none relative"
-            style={{
-              width: '1060px',
-              height: '54px',
-              padding: '15px 16px',
-              gap: '8px',
-            }}
-          >
-            {/* Frame 4 - 검색 아이콘 + 입력 필드 (왼쪽 정렬) */}
-            <div 
-              className="flex flex-row items-center flex-none"
-              style={{
-                width: '163px',
-                height: '24px',
-                gap: '10px',
-              }}
-            >
-              {/* Search Icon */}
-              <div className="relative flex-none" style={{ width: '16px', height: '16px' }}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  {/* Ellipse_739 */}
-                  <circle cx="6.5" cy="6.5" r="5.5" stroke="#666666" strokeWidth="1.5"/>
-                  {/* Line_181 */}
-                  <line x1="12" y1="12" x2="15.5" y2="15.5" stroke="#666666" strokeWidth="1.5" strokeLinecap="round"/>
+        {/* 검색 바 + 폴더 목록 + 링크 카드 영역 - 반응형 */}
+        <div className="flex flex-col items-center w-full px-4 md:px-6 lg:px-0" style={{ marginTop: '40px' }}>
+          {/* PC (lg+) */}
+          <div className="hidden lg:flex flex-col items-start w-full" style={{ width: '1060px', gap: '40px' }}>
+            {/* search bar */}
+            <div className="box-border flex flex-row items-center justify-between bg-[#F5F5F5] rounded-[10px] w-full h-[54px] relative" style={{ padding: '15px 16px', gap: '8px' }}>
+              {/* Frame 4 - 검색 아이콘 + 입력 필드 */}
+              <div className="flex flex-row items-center" style={{ gap: '10px', width: searchQuery ? '68px' : '163px', height: '24px' }}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-none">
+                  <circle cx="6.5" cy="6.5" r="5.5" stroke={searchQuery ? '#6D6AFE' : '#666666'} strokeWidth="1.5"/>
+                  <line x1="12" y1="12" x2="15.5" y2="15.5" stroke={searchQuery ? '#6D6AFE' : '#666666'} strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
-              </div>
-
-              {/* 검색 입력 필드 */}
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="링크를 검색해 보세요"
-                className="bg-transparent border-none outline-none flex items-center flex-none placeholder:text-[#666666] text-left"
-                style={{
-                  fontFamily: 'Pretendard',
-                  width: '137px',
-                  height: '24px',
-                  fontSize: '16px',
-                  lineHeight: '24px',
-                  fontWeight: 400,
-                  color: '#666666',
-                }}
-              />
-            </div>
-
-            {/* close 버튼 (opacity: 0으로 숨김, absolute로 위치 지정) */}
-            <div 
-              className="absolute flex-none opacity-0"
-              style={{
-                width: '24px',
-                height: '24px',
-                left: '1020px',
-                top: '15px',
-              }}
-            >
-              {/* Ellipse 19 */}
-              <div className="absolute inset-0 bg-[#CCD5E3] rounded-full" />
-              {/* Group 19 - Vector 646, 647 */}
-              <div 
-                className="absolute"
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  left: '50%',
-                  top: '50%',
-                  transform: 'translate(-50%, -50%)',
-                }}
-              >
-                <svg width="8" height="8" viewBox="0 0 8 8" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  {/* Vector 646 */}
-                  <line x1="2" y1="4" x2="6" y2="4" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round"/>
-                  {/* Vector 647 */}
-                  <line x1="4" y1="2" x2="4" y2="6" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          {/* Frame 2608795 - 폴더 버튼 목록 (검색바와 40px 간격) */}
-          <div 
-            className="flex flex-row justify-between items-center flex-none"
-            style={{
-              width: '1060px',
-              height: '35px',
-              marginTop: '40px',
-            }}
-          >
-            {/* sorting - 폴더 버튼들 (왼쪽) */}
-            <div 
-              className="flex flex-col justify-center items-start flex-none"
-              style={{
-                width: '508px',
-                height: '35px',
-                gap: '12px',
-              }}
-            >
-              {/* Frame 2608790 */}
-              <div 
-                className="flex flex-row items-start flex-none"
-                style={{
-                  width: '508px',
-                  height: '35px',
-                  gap: '8px',
-                }}
-              >
-                {/* 전체 폴더 버튼 */}
-                <button
-                  onClick={() => setSelectedFolder(null)}
-                  className={`box-border flex flex-col items-center rounded-[5px] flex-none hover:opacity-90 transition-opacity ${
-                    selectedFolder === null
-                      ? 'bg-[#6D6AFE] border-[#6D6AFE]'
-                      : 'bg-white border-[#6D6AFE]'
-                  }`}
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      // 검색 실행 (이미 onChange로 상태가 업데이트되므로 추가 처리 불필요)
+                    }
+                  }}
+                  placeholder="링크를 검색해 보세요"
+                  className="bg-transparent border-none outline-none"
                   style={{
-                    padding: '8px 12px',
-                    width: '52px',
-                    height: '35px',
-                    border: '1px solid #6D6AFE',
+                    fontFamily: 'Pretendard',
+                    fontStyle: 'normal',
+                    fontWeight: 400,
+                    fontSize: '16px',
+                    lineHeight: '24px',
+                    width: searchQuery ? '42px' : '137px',
+                    height: '24px',
+                    textAlign: 'right',
+                    color: searchQuery ? '#373740' : '#666666',
+                  }}
+                />
+              </div>
+              {/* 닫기 버튼 (항상 있지만 검색어가 없을 때는 opacity 0) */}
+              <button
+                onClick={() => setSearchQuery('')}
+                className="flex-none cursor-pointer hover:opacity-70 transition-opacity"
+                style={{ 
+                  width: '24px', 
+                  height: '24px', 
+                  marginLeft: '16px',
+                  opacity: searchQuery ? 1 : 0,
+                  pointerEvents: searchQuery ? 'auto' : 'none',
+                }}
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <circle cx="12" cy="12" r="12" fill="#CCD5E3"/>
+                  <path d="M8 8L16 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                  <path d="M16 8L8 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* 검색 결과 문구 (검색어가 있을 때만 표시) */}
+            {searchQuery && (
+              <div className="w-full">
+                <h2
+                  className="flex items-center"
+                  style={{
+                    fontFamily: 'Pretendard',
+                    fontStyle: 'normal',
+                    fontWeight: 600,
+                    fontSize: '32px',
+                    lineHeight: '38px',
+                    letterSpacing: '-0.2px',
+                    height: '38px',
+                    color: '#373740',
                   }}
                 >
-                  <span
-                    className="flex-none"
+                  <span style={{ color: '#000000' }}>{searchQuery}</span>
+                  <span style={{ color: '#9FA6B2' }}>으로 검색한 결과입니다.</span>
+                </h2>
+              </div>
+            )}
+
+            {/* Frame 2608796 - 폴더 제목 + 링크 카드 영역 */}
+            <div className="flex flex-col items-start w-full" style={{ gap: '24px' }}>
+              {/* 폴더 버튼 목록 */}
+              <div className="box-border flex flex-row justify-between items-center flex-none" style={{ width: '1060px', height: '35px', padding: 0 }}>
+                {/* sorting - 폴더 버튼들 (왼쪽) */}
+                <div className="flex flex-col justify-center items-start flex-none" style={{ width: 'auto', maxWidth: '508px', height: '35px', gap: '12px', flexShrink: 1, minWidth: 0 }}>
+                  {/* Frame 2608790 */}
+                  <div className="flex flex-row items-start flex-none overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" style={{ width: '100%', height: '35px', gap: '8px', flexShrink: 0 }}>
+                    <button
+                      onClick={() => setSelectedFolder(null)}
+                      className={`flex flex-col items-center rounded-[5px] hover:opacity-90 transition-opacity ${
+                        selectedFolder === null ? 'bg-[#6D6AFE] border-[#6D6AFE]' : 'bg-white border-[#6D6AFE]'
+                      }`}
+                      style={{
+                        padding: '8px 12px',
+                        width: 'auto',
+                        minWidth: '52px',
+                        height: '35px',
+                        border: '1px solid #6D6AFE',
+                        fontFamily: 'Pretendard',
+                        fontSize: '16px',
+                        lineHeight: '19px',
+                        fontWeight: 400,
+                        color: selectedFolder === null ? '#FFFFFF' : '#000000',
+                      }}
+                    >
+                      <span style={{ whiteSpace: 'nowrap' }}>전체</span>
+                    </button>
+                    {folders.map((folder) => (
+                      <div key={folder.id} className="relative" data-menu>
+                        {editingFolder === folder.id ? (
+                          <input
+                            type="text"
+                            defaultValue={folder.name}
+                            onBlur={(e) => {
+                              if (e.target.value !== folder.name) {
+                                handleUpdateFolder(folder.id, e.target.value);
+                              } else {
+                                setEditingFolder(null);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                const input = e.target as HTMLInputElement;
+                                if (input.value !== folder.name) {
+                                  handleUpdateFolder(folder.id, input.value);
+                                } else {
+                                  setEditingFolder(null);
+                                }
+                              } else if (e.key === 'Escape') {
+                                setEditingFolder(null);
+                              }
+                            }}
+                            autoFocus
+                            className="px-3 py-2 border border-gray-200 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-point"
+                            style={{ fontFamily: 'Pretendard', fontSize: '16px', height: '35px' }}
+                          />
+                        ) : (
+                          <button
+                            onClick={() => setSelectedFolder(folder.id)}
+                            className={`flex flex-col items-center rounded-[5px] hover:opacity-90 transition-opacity ${
+                              selectedFolder === folder.id ? 'bg-[#6D6AFE] border-[#6D6AFE]' : 'bg-white border-[#6D6AFE]'
+                            }`}
+                            style={{
+                              padding: '8px 12px',
+                              width: 'auto',
+                              minWidth: '66px',
+                              height: '35px',
+                              border: '1px solid #6D6AFE',
+                              fontFamily: 'Pretendard',
+                              fontSize: '16px',
+                              lineHeight: '19px',
+                              fontWeight: 400,
+                              color: selectedFolder === folder.id ? '#FFFFFF' : '#000000',
+                            }}
+                          >
+                            <span style={{ whiteSpace: 'nowrap' }}>{folder.name}</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                
+                {/* Frame 2608805 - 폴더 추가 버튼 (오른쪽, 검색 입력창 오른쪽 끝과 정렬) */}
+                <div className="box-border flex flex-row items-center flex-none" style={{ width: '79px', height: '19px', gap: '4px', padding: 0, flexShrink: 0 }}>
+                  {/* Frame 2608791 */}
+                  <button
+                    onClick={() => setShowAddFolderModal(true)}
+                    className="flex flex-row items-center hover:opacity-90 transition-opacity whitespace-nowrap"
                     style={{
                       fontFamily: 'Pretendard',
                       fontSize: '16px',
                       lineHeight: '19px',
-                      fontWeight: 400,
-                      color: selectedFolder === null ? '#FFFFFF' : '#000000',
-                      width: '28px',
+                      fontWeight: 500,
+                      letterSpacing: '-0.3px',
+                      color: '#6D6AFE',
+                      gap: '4px',
                       height: '19px',
+                      padding: 0,
                     }}
                   >
-                    전체
-                  </span>
-                </button>
-
-                {/* 폴더 버튼들 */}
-                {folders.map((folder) => (
-                  <div key={folder.id} className="relative" data-menu>
-                    {editingFolder === folder.id ? (
-                      <input
-                        type="text"
-                        defaultValue={folder.name}
-                        onBlur={(e) => {
-                          if (e.target.value !== folder.name) {
-                            handleUpdateFolder(folder.id, e.target.value);
-                          } else {
-                            setEditingFolder(null);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const input = e.target as HTMLInputElement;
-                            if (input.value !== folder.name) {
-                              handleUpdateFolder(folder.id, input.value);
-                            } else {
-                              setEditingFolder(null);
-                            }
-                          } else if (e.key === 'Escape') {
-                            setEditingFolder(null);
-                          }
-                        }}
-                        autoFocus
-                        className="px-3 py-2 border border-gray-200 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-point"
-                        style={{
-                          fontFamily: 'Pretendard',
-                          fontSize: '16px',
-                          lineHeight: '19px',
-                          width: `${Math.max(folder.name.length * 10 + 40, 70)}px`,
-                          height: '35px',
-                        }}
-                      />
-                    ) : (
-                      <button
-                        onClick={() => setSelectedFolder(folder.id)}
-                        className={`box-border flex flex-col items-center rounded-[5px] flex-none hover:opacity-90 transition-opacity ${
-                          selectedFolder === folder.id
-                            ? 'bg-[#6D6AFE] border-[#6D6AFE]'
-                            : 'bg-white border-[#6D6AFE]'
-                        }`}
-                        style={{
-                          padding: '8px 12px',
-                          height: '35px',
-                          border: '1px solid #6D6AFE',
-                          width: `${Math.max(folder.name.length * 10 + 24, 66)}px`,
-                        }}
-                      >
-                        <span
-                          className="flex-none"
-                          style={{
-                            fontFamily: 'Pretendard',
-                            fontSize: '16px',
-                            lineHeight: '19px',
-                            fontWeight: 400,
-                            color: selectedFolder === folder.id ? '#FFFFFF' : '#000000',
-                            whiteSpace: 'nowrap',
-                            width: 'auto',
-                            height: '19px',
-                          }}
-                        >
-                          {folder.name}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                ))}
+                    {/* 폴더 추가 */}
+                    <span style={{ 
+                      height: '19px', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      fontFamily: 'Pretendard',
+                      fontSize: '16px',
+                      lineHeight: '19px',
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap',
+                    }}>폴더 추가</span>
+                    {/* add */}
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ width: '16px', height: '16px', flexShrink: 0 }}>
+                      <path d="M8 3V13M3 8H13" stroke="#6D6AFE" strokeWidth="1.5" strokeLinecap="round"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {/* Frame 2608805 - 폴더 추가 버튼 (오른쪽) */}
-            <div 
-              className="flex flex-row items-center flex-none"
-              style={{
-                width: 'auto',
-                height: '19px',
-              }}
-            >
-              {/* 폴더 추가 버튼 - Frame 2608791 */}
-              <button
-                onClick={() => setShowAddFolderModal(true)}
-                className="flex flex-row items-center gap-1 text-[#6D6AFE] hover:opacity-90 transition-opacity flex-none"
-                style={{
-                  fontFamily: 'Pretendard',
-                  fontSize: '16px',
-                  lineHeight: '19px',
-                  fontWeight: 500,
-                  letterSpacing: '-0.3px',
-                  width: '79px',
-                  height: '19px',
-                }}
-              >
-                <span style={{ width: '59px', height: '19px' }}>폴더 추가</span>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ width: '16px', height: '16px' }}>
-                  {/* Union - plus icon */}
-                  <path d="M8 3V13M3 8H13" stroke="#6D6AFE" strokeWidth="1.5" strokeLinecap="round"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          {/* Frame 2608796 - 제목 + 링크 카드 영역 (폴더 버튼 영역과 40px 간격) */}
-          <div 
-            className="flex flex-col items-start flex-none"
-            style={{
-              width: '1060px',
-              marginTop: '40px',
-              gap: '24px',
-            }}
-          >
-
-            {/* Frame 2608796 - 제목 + 옵션 */}
-            <div 
-              className="flex flex-row justify-between items-center flex-none"
-              style={{
-                width: '1060px',
-                height: '29px',
-                gap: '655px',
-              }}
-            >
-              {/* sorting - 제목 */}
-              <div 
-                className="flex flex-row items-center flex-none"
-                style={{
-                  width: 'auto',
-                  height: '29px',
-                  gap: '32px',
-                }}
-              >
-                <h2
-                  className="flex-none"
-                  style={{
-                    fontFamily: 'Pretendard',
+              {/* 폴더 제목, 옵션 영역 */}
+              <div className="flex flex-row justify-between items-center w-full" style={{ height: '29px', gap: '655px' }}>
+                <h2 
+                  className="font-semibold text-2xl text-black" 
+                  style={{ 
+                    fontFamily: 'Pretendard', 
                     fontSize: '24px',
                     lineHeight: '29px',
                     fontWeight: 600,
                     letterSpacing: '-0.2px',
-                    color: '#000000',
-                    height: '29px',
+                    color: '#000000'
                   }}
                 >
                   {selectedFolder === null 
                     ? '전체' 
                     : folders.find(f => f.id === selectedFolder)?.name || '전체'}
                 </h2>
+                <Option
+                  onShare={selectedFolder !== null ? () => {
+                    setShowShareModal(true);
+                  } : undefined}
+                  onRename={selectedFolder !== null ? () => {
+                    setShowEditModal(true);
+                  } : undefined}
+                  onDelete={selectedFolder !== null ? () => {
+                    setShowDeleteModal(true);
+                  } : undefined}
+                />
               </div>
 
-              {/* option - 공유/이름 변경/삭제 버튼 */}
+              {/* 리스트 영역 */}
+              <div className="flex flex-col items-center w-full" style={{ gap: '25px' }}>
+                {filteredLinks.length > 0 ? (
+                  <div className="flex flex-col items-center w-full" style={{ gap: '25px' }}>
+                    {Array.from({ length: Math.ceil(filteredLinks.length / 3) }).map((_, rowIndex) => (
+                      <div key={rowIndex} className="flex flex-row items-start w-full" style={{ gap: '20px' }}>
+                        {filteredLinks.slice(rowIndex * 3, rowIndex * 3 + 3).map((link, linkIndex) => {
+                          const getTimeAgo = (createdAt: string | undefined) => {
+                            if (!createdAt) return '10 minutes ago';
+                            const now = new Date();
+                            const created = new Date(createdAt);
+                            const diffInSeconds = Math.floor((now.getTime() - created.getTime()) / 1000);
+                            const diffInMinutes = Math.floor(diffInSeconds / 60);
+                            const diffInHours = Math.floor(diffInMinutes / 60);
+                            const diffInDays = Math.floor(diffInHours / 24);
+                            
+                            if (diffInDays > 0) return `${diffInDays}일 전`;
+                            if (diffInHours > 0) return `${diffInHours}시간 전`;
+                            if (diffInMinutes > 0) return `${diffInMinutes}분 전`;
+                            return '방금 전';
+                          };
+                          
+                          const formatDate = (createdAt: string | undefined) => {
+                            if (!createdAt) return '2023. 3. 15';
+                            const date = new Date(createdAt);
+                            return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}`;
+                          };
+                          
+                          return (
+                            <Card
+                              key={`${link.id}-${rowIndex}-${linkIndex}`}
+                              size="lg"
+                              state={link.imageSource ? 'default' : 'no-image'}
+                              imageUrl={link.imageSource || undefined}
+                              title={link.title || '제목 없음'}
+                              timeAgo={getTimeAgo(link.createdAt)}
+                              date={formatDate(link.createdAt)}
+                              isFavorite={link.isFavorite || false}
+                              onFavoriteClick={() => handleToggleFavorite(link.id)}
+                              onKebabClick={() => setLinkMenuOpen(linkMenuOpen === link.id ? null : link.id)}
+                              kebabMenuOpen={linkMenuOpen === link.id}
+                              kebabMenuItems={[
+                                { label: '수정', value: 'edit' },
+                                { label: '삭제', value: 'delete' },
+                              ]}
+                              onKebabMenuClick={(item) => {
+                                if (item.value === 'edit') {
+                                  const newUrl = prompt('새 URL을 입력하세요:', link.url);
+                                  if (newUrl && newUrl !== link.url) {
+                                    handleUpdateLink(link.id, newUrl);
+                                  }
+                                  setLinkMenuOpen(null);
+                                } else if (item.value === 'delete') {
+                                  handleDeleteLink(link.id);
+                                  setLinkMenuOpen(null);
+                                }
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-500 w-full">
+                    {searchQuery ? '검색 결과가 없습니다.' : '링크가 없습니다. 링크를 추가해보세요!'}
+                  </div>
+                )}
+              </div>
+
+              {/* Pagination */}
+              {totalCount > 0 && (
+                <div className="flex justify-center w-full" style={{ marginTop: '40px' }}>
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={Math.ceil(totalCount / 10)}
+                    onPageChange={setCurrentPage}
+                    size="lg"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 태블릿 (md) */}
+          <div className="hidden md:flex lg:hidden flex-col items-center w-full max-w-[698px]">
+            {/* search bar */}
+            <div className="box-border flex flex-row items-center bg-[#F5F5F5] rounded-[10px] w-full h-[54px] px-4 gap-2 relative">
+              <div className="flex flex-row items-center gap-2.5 flex-1">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-none">
+                  <circle cx="6.5" cy="6.5" r="5.5" stroke="#666666" strokeWidth="1.5"/>
+                  <line x1="12" y1="12" x2="15.5" y2="15.5" stroke="#666666" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="링크를 검색해 보세요"
+                  className="bg-transparent border-none outline-none flex-1 placeholder:text-[#666666] text-[#666666] text-base"
+                  style={{ fontFamily: 'Pretendard' }}
+                />
+              </div>
+              {/* 닫기 버튼 (검색어가 있을 때만 표시) */}
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="flex-none cursor-pointer hover:opacity-70 transition-opacity"
+                  style={{ marginLeft: '16px', width: '24px', height: '24px' }}
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="12" fill="#CCD5E3"/>
+                    <path d="M8 8L16 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                    <path d="M16 8L8 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {/* 검색 결과 문구 (검색어가 있을 때만 표시) */}
+            {searchQuery && (
+              <div className="w-full mt-6">
+                <h2
+                  className="flex items-center"
+                  style={{
+                    fontFamily: 'Pretendard',
+                    fontStyle: 'normal',
+                    fontWeight: 600,
+                    fontSize: '32px',
+                    lineHeight: '38px',
+                    letterSpacing: '-0.2px',
+                    height: '38px',
+                  }}
+                >
+                  <span className="text-black">{searchQuery}</span>
+                  <span className="text-[#373740]">으로 검색한 결과입니다.</span>
+                </h2>
+              </div>
+            )}
+
+            {/* 폴더 버튼 목록 */}
+            <div className="flex flex-row justify-between items-center w-full mt-8">
+              <div className="flex flex-row items-center gap-2 overflow-x-auto flex-1 min-w-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                <div className="flex flex-row items-center gap-2 flex-nowrap">
+                  <button
+                    onClick={() => setSelectedFolder(null)}
+                    className={`px-3 py-2 rounded-[5px] border border-[#6D6AFE] whitespace-nowrap hover:opacity-90 transition-opacity ${
+                      selectedFolder === null ? 'bg-[#6D6AFE] text-white' : 'bg-white text-black'
+                    }`}
+                    style={{ fontFamily: 'Pretendard', fontSize: '16px' }}
+                  >
+                    전체
+                  </button>
+                  {folders.map((folder) => (
+                    <div key={folder.id} className="relative" data-menu>
+                      {editingFolder === folder.id ? (
+                        <input
+                          type="text"
+                          defaultValue={folder.name}
+                          onBlur={(e) => {
+                            if (e.target.value !== folder.name) {
+                              handleUpdateFolder(folder.id, e.target.value);
+                            } else {
+                              setEditingFolder(null);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              const input = e.target as HTMLInputElement;
+                              if (input.value !== folder.name) {
+                                handleUpdateFolder(folder.id, input.value);
+                              } else {
+                                setEditingFolder(null);
+                              }
+                            } else if (e.key === 'Escape') {
+                              setEditingFolder(null);
+                            }
+                          }}
+                          autoFocus
+                          className="px-3 py-2 border border-gray-200 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-point"
+                          style={{ fontFamily: 'Pretendard', fontSize: '16px', height: '35px' }}
+                        />
+                      ) : (
+                        <button
+                          onClick={() => setSelectedFolder(folder.id)}
+                          className={`px-3 py-2 rounded-[5px] border border-[#6D6AFE] whitespace-nowrap hover:opacity-90 transition-opacity ${
+                            selectedFolder === folder.id ? 'bg-[#6D6AFE] text-white' : 'bg-white text-black'
+                          }`}
+                          style={{ fontFamily: 'Pretendard', fontSize: '16px', height: '35px' }}
+                        >
+                          {folder.name}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAddFolderModal(true)}
+                className="flex flex-row items-center gap-1 text-[#6D6AFE] hover:opacity-90 transition-opacity ml-4 whitespace-nowrap"
+                style={{ fontFamily: 'Pretendard', fontSize: '16px', fontWeight: 500 }}
+              >
+                <span>폴더 추가</span>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M8 3V13M3 8H13" stroke="#6D6AFE" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* 제목 + 옵션 */}
+            <div className="flex flex-row justify-between items-center w-full mt-8">
+              <h2 className="font-semibold text-2xl text-black" style={{ fontFamily: 'Pretendard', letterSpacing: '-0.2px' }}>
+                {selectedFolder === null ? '전체' : folders.find(f => f.id === selectedFolder)?.name || '전체'}
+              </h2>
               <Option
-                onShare={selectedFolder !== null ? () => {
-                  setShowShareModal(true);
-                } : undefined}
-                onRename={selectedFolder !== null ? () => {
-                  setShowEditModal(true);
-                } : undefined}
-                onDelete={selectedFolder !== null ? () => {
-                  setShowDeleteModal(true);
-                } : undefined}
+                onShare={selectedFolder !== null ? () => setShowShareModal(true) : undefined}
+                onRename={selectedFolder !== null ? () => setShowEditModal(true) : undefined}
+                onDelete={selectedFolder !== null ? () => setShowDeleteModal(true) : undefined}
               />
             </div>
 
-            {/* Frame 2608789 - 링크 카드 그리드 */}
-            <div 
-              className="flex flex-col items-center flex-none"
-              style={{
-                width: '1060px',
-                minHeight: '1052px',
-                gap: '25px',
-              }}
-            >
-              {/* 링크 카드를 3개씩 행으로 나누어 표시 */}
-              {Array.from({ length: Math.ceil(filteredLinks.length / 3) }).map((_, rowIndex) => (
-                <div 
-                  key={rowIndex}
-                  className="flex flex-row items-start flex-none"
-                  style={{
-                    width: '1060px',
-                    gap: '20px',
-                  }}
-                >
-                  {filteredLinks.slice(rowIndex * 3, rowIndex * 3 + 3).map((link, linkIndex) => {
-                    // createdAt을 timeAgo와 date 형식으로 변환
+            {/* 카드 그리드 - 태블릿: 2열 */}
+            <div className="w-full mt-6">
+              {filteredLinks.length > 0 ? (
+                <div className="grid grid-cols-2 gap-4">
+                  {filteredLinks.map((link) => {
                     const getTimeAgo = (createdAt: string | undefined) => {
                       if (!createdAt) return '10 minutes ago';
                       const now = new Date();
@@ -774,22 +997,19 @@ function SharePageContent() {
                       const diffInMinutes = Math.floor(diffInSeconds / 60);
                       const diffInHours = Math.floor(diffInMinutes / 60);
                       const diffInDays = Math.floor(diffInHours / 24);
-                      
                       if (diffInDays > 0) return `${diffInDays}일 전`;
                       if (diffInHours > 0) return `${diffInHours}시간 전`;
                       if (diffInMinutes > 0) return `${diffInMinutes}분 전`;
                       return '방금 전';
                     };
-                    
                     const formatDate = (createdAt: string | undefined) => {
                       if (!createdAt) return '2023. 3. 15';
                       const date = new Date(createdAt);
                       return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}`;
                     };
-                    
                     return (
                       <Card
-                        key={`${link.id}-${rowIndex}-${linkIndex}`}
+                        key={link.id}
                         size="lg"
                         state={link.imageSource ? 'default' : 'no-image'}
                         imageUrl={link.imageSource || undefined}
@@ -820,39 +1040,247 @@ function SharePageContent() {
                     );
                   })}
                 </div>
-              ))}
-
-              {/* 링크가 없을 때 */}
-              {filteredLinks.length === 0 && (
-                <div className="text-center py-12 text-gray-500" style={{ width: '1060px' }}>
+              ) : (
+                <div className="text-center py-12 text-gray-500 w-full">
                   {searchQuery ? '검색 결과가 없습니다.' : '링크가 없습니다. 링크를 추가해보세요!'}
                 </div>
               )}
-            </div>
 
-            {/* Pagination - 카드 리스트 아래 40px 간격 */}
-            {totalCount > 0 && (
-              <div 
-                className="flex flex-col items-center flex-none"
-                style={{
-                  width: '1060px',
-                  marginTop: '40px',
-                }}
-              >
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={Math.ceil(totalCount / 10)}
-                  onPageChange={setCurrentPage}
-                  size="lg"
+              {totalCount > 0 && (
+                <div className="flex justify-center mt-10">
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={Math.ceil(totalCount / 10)}
+                    onPageChange={setCurrentPage}
+                    size="lg"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 모바일 */}
+          <div className="md:hidden flex flex-col items-center w-full">
+            {/* search bar */}
+            <div className="box-border flex flex-row items-center bg-[#F5F5F5] rounded-[10px] w-full h-[54px] px-4 gap-2 relative">
+              <div className="flex flex-row items-center gap-2.5 flex-1">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" className="flex-none">
+                  <circle cx="6.5" cy="6.5" r="5.5" stroke="#666666" strokeWidth="1.5"/>
+                  <line x1="12" y1="12" x2="15.5" y2="15.5" stroke="#666666" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="링크를 검색해 보세요"
+                  className="bg-transparent border-none outline-none flex-1 placeholder:text-[#666666] text-[#666666] text-base"
+                  style={{ fontFamily: 'Pretendard' }}
                 />
               </div>
+              {/* 닫기 버튼 (검색어가 있을 때만 표시) */}
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="flex-none cursor-pointer hover:opacity-70 transition-opacity"
+                  style={{ marginLeft: '16px', width: '24px', height: '24px' }}
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="12" fill="#CCD5E3"/>
+                    <path d="M8 8L16 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                    <path d="M16 8L8 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {/* 검색 결과 문구 (검색어가 있을 때만 표시) */}
+            {searchQuery && (
+              <div className="w-full mt-6 px-4">
+                <h2
+                  className="flex flex-wrap items-center"
+                  style={{
+                    fontFamily: 'Pretendard',
+                    fontStyle: 'normal',
+                    fontWeight: 600,
+                    fontSize: '24px',
+                    lineHeight: '29px',
+                    letterSpacing: '-0.2px',
+                    minHeight: '38px',
+                  }}
+                >
+                  <span className="text-black">{searchQuery}</span>
+                  <span className="text-[#373740]">으로 검색한 결과입니다.</span>
+                </h2>
+              </div>
             )}
+
+            {/* 폴더 버튼 목록 */}
+            <div className="flex flex-row justify-between items-center w-full mt-6">
+              <div className="flex flex-row items-center gap-2 overflow-x-auto flex-1 min-w-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                <div className="flex flex-row items-center gap-2 flex-nowrap">
+                  <button
+                    onClick={() => setSelectedFolder(null)}
+                    className={`px-3 py-2 rounded-[5px] border border-[#6D6AFE] whitespace-nowrap hover:opacity-90 transition-opacity ${
+                      selectedFolder === null ? 'bg-[#6D6AFE] text-white' : 'bg-white text-black'
+                    }`}
+                    style={{ fontFamily: 'Pretendard', fontSize: '16px' }}
+                  >
+                    전체
+                  </button>
+                  {folders.map((folder) => (
+                    <div key={folder.id} className="relative" data-menu>
+                      {editingFolder === folder.id ? (
+                        <input
+                          type="text"
+                          defaultValue={folder.name}
+                          onBlur={(e) => {
+                            if (e.target.value !== folder.name) {
+                              handleUpdateFolder(folder.id, e.target.value);
+                            } else {
+                              setEditingFolder(null);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              const input = e.target as HTMLInputElement;
+                              if (input.value !== folder.name) {
+                                handleUpdateFolder(folder.id, input.value);
+                              } else {
+                                setEditingFolder(null);
+                              }
+                            } else if (e.key === 'Escape') {
+                              setEditingFolder(null);
+                            }
+                          }}
+                          autoFocus
+                          className="px-3 py-2 border border-gray-200 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-point"
+                          style={{ fontFamily: 'Pretendard', fontSize: '16px', height: '35px' }}
+                        />
+                      ) : (
+                        <button
+                          onClick={() => setSelectedFolder(folder.id)}
+                          className={`px-3 py-2 rounded-[5px] border border-[#6D6AFE] whitespace-nowrap hover:opacity-90 transition-opacity ${
+                            selectedFolder === folder.id ? 'bg-[#6D6AFE] text-white' : 'bg-white text-black'
+                          }`}
+                          style={{ fontFamily: 'Pretendard', fontSize: '16px', height: '35px' }}
+                        >
+                          {folder.name}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAddFolderModal(true)}
+                className="flex flex-row items-center gap-1 text-[#6D6AFE] hover:opacity-90 transition-opacity ml-4 whitespace-nowrap"
+                style={{ fontFamily: 'Pretendard', fontSize: '16px', fontWeight: 500 }}
+              >
+                <span>폴더 추가</span>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M8 3V13M3 8H13" stroke="#6D6AFE" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* 제목 + 옵션 */}
+            <div className="flex flex-row justify-between items-center w-full mt-6">
+              <h2 className="font-semibold text-xl text-black" style={{ fontFamily: 'Pretendard', letterSpacing: '-0.2px' }}>
+                {selectedFolder === null ? '전체' : folders.find(f => f.id === selectedFolder)?.name || '전체'}
+              </h2>
+              <Option
+                onShare={selectedFolder !== null ? () => setShowShareModal(true) : undefined}
+                onRename={selectedFolder !== null ? () => setShowEditModal(true) : undefined}
+                onDelete={selectedFolder !== null ? () => setShowDeleteModal(true) : undefined}
+              />
+            </div>
+
+            {/* 카드 그리드 - 모바일: 1열 */}
+            <div className="w-full mt-6">
+              {filteredLinks.length > 0 ? (
+                <div className="flex flex-col gap-4">
+                  {filteredLinks.map((link) => {
+                    const getTimeAgo = (createdAt: string | undefined) => {
+                      if (!createdAt) return '10 minutes ago';
+                      const now = new Date();
+                      const created = new Date(createdAt);
+                      const diffInSeconds = Math.floor((now.getTime() - created.getTime()) / 1000);
+                      const diffInMinutes = Math.floor(diffInSeconds / 60);
+                      const diffInHours = Math.floor(diffInMinutes / 60);
+                      const diffInDays = Math.floor(diffInHours / 24);
+                      if (diffInDays > 0) return `${diffInDays}일 전`;
+                      if (diffInHours > 0) return `${diffInHours}시간 전`;
+                      if (diffInMinutes > 0) return `${diffInMinutes}분 전`;
+                      return '방금 전';
+                    };
+                    const formatDate = (createdAt: string | undefined) => {
+                      if (!createdAt) return '2023. 3. 15';
+                      const date = new Date(createdAt);
+                      return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}`;
+                    };
+                    return (
+                      <Card
+                        key={link.id}
+                        size="sm"
+                        state={link.imageSource ? 'default' : 'no-image'}
+                        imageUrl={link.imageSource || undefined}
+                        title={link.title || '제목 없음'}
+                        timeAgo={getTimeAgo(link.createdAt)}
+                        date={formatDate(link.createdAt)}
+                        isFavorite={link.isFavorite || false}
+                        onFavoriteClick={() => handleToggleFavorite(link.id)}
+                        onKebabClick={() => setLinkMenuOpen(linkMenuOpen === link.id ? null : link.id)}
+                        kebabMenuOpen={linkMenuOpen === link.id}
+                        kebabMenuItems={[
+                          { label: '수정', value: 'edit' },
+                          { label: '삭제', value: 'delete' },
+                        ]}
+                        onKebabMenuClick={(item) => {
+                          if (item.value === 'edit') {
+                            const newUrl = prompt('새 URL을 입력하세요:', link.url);
+                            if (newUrl && newUrl !== link.url) {
+                              handleUpdateLink(link.id, newUrl);
+                            }
+                            setLinkMenuOpen(null);
+                          } else if (item.value === 'delete') {
+                            handleDeleteLink(link.id);
+                            setLinkMenuOpen(null);
+                          }
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-gray-500 w-full">
+                  {searchQuery ? '검색 결과가 없습니다.' : '링크가 없습니다. 링크를 추가해보세요!'}
+                </div>
+              )}
+
+              {totalCount > 0 && (
+                <div className="flex justify-center mt-10">
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={Math.ceil(totalCount / 10)}
+                    onPageChange={setCurrentPage}
+                    size="sm"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="w-full">
-          <Footer size="lg" />
+        {/* Footer - 반응형 */}
+        <div className="w-full mt-12 md:mt-16 lg:mt-20">
+          {/* PC (lg+) */}
+          <div className="hidden lg:block">
+            <Footer size="lg" />
+          </div>
+          {/* 태블릿/모바일 */}
+          <div className="lg:hidden">
+            <Footer size="sm" />
+          </div>
         </div>
       </div>
 
@@ -989,4 +1417,3 @@ export default function SharePage() {
     </Suspense>
   );
 }
-

@@ -198,10 +198,31 @@ export function useAuth() {
       // router.push(ROUTES.HOME);
       return { success: true };
     } catch (error: any) {
-      console.error('Signup error:', error);
+      // 에러 객체를 더 자세히 로깅
+      console.error('Signup error details:', {
+        error,
+        message: error?.message,
+        statusCode: error?.statusCode,
+        toString: error?.toString(),
+        stack: error?.stack,
+      });
+      
+      // 다양한 에러 형태 처리
+      let errorMessage = '회원가입에 실패했습니다.';
+      
+      if (error?.message) {
+        errorMessage = error.message;
+      } else if (typeof error === 'string') {
+        errorMessage = error;
+      } else if (error?.toString && error.toString() !== '[object Object]') {
+        errorMessage = error.toString();
+      } else if (error?.error?.message) {
+        errorMessage = error.error.message;
+      }
+      
       return { 
         success: false, 
-        error: error.message || '회원가입에 실패했습니다.' 
+        error: errorMessage
       };
     }
   };

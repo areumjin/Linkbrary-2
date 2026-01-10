@@ -14,9 +14,9 @@ class ApiClient {
   ): Promise<ApiResponse<T>> {
     const token = this.getToken();
     
-    const headers: HeadersInit = {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...options.headers,
+      ...(options.headers as Record<string, string> || {}),
     };
 
     // 로그인/회원가입은 토큰이 필요 없으므로 토큰 추가하지 않음
@@ -64,22 +64,29 @@ class ApiClient {
           try {
             const errorData = await response.json();
             
-            // 디버깅을 위한 전체 에러 데이터 로그
-            if (process.env.NODE_ENV === 'development') {
-              console.error('API Error (full):', JSON.stringify(errorData, null, 2));
-            }
-            
             // Prisma 에러 처리 (P2002: unique constraint violation)
             // Prisma 에러는 중첩된 구조일 수 있음
-            if (errorData.code === 'P2002' || errorData.error?.code === 'P2002') {
-              const prismaError = errorData.code === 'P2002' ? errorData : errorData.error;
+            if (errorData.code === 'P2002' || errorData.error?.code === 'P2002' || errorData.name === 'PrismaClientKnownRequestError') {
+              const prismaError = errorData.code === 'P2002' ? errorData : (errorData.error || errorData);
+              
               // 이메일 중복인 경우
-              if (prismaError?.meta?.target?.includes('email') || errorData.message?.includes('email')) {
+              if (prismaError?.meta?.target?.includes('email') || 
+                  errorData.message?.toLowerCase().includes('email') ||
+                  errorData.message?.includes('이메일')) {
                 errorMessage = '이미 가입된 이메일입니다.';
               } else {
                 errorMessage = '이미 사용 중인 정보입니다.';
               }
+              
+              // 개발 환경에서만 상세 로그
+              if (process.env.NODE_ENV === 'development') {
+                console.log('Prisma P2002 에러 (이메일 중복):', JSON.stringify(errorData, null, 2));
+              }
             } else {
+              // 디버깅을 위한 전체 에러 데이터 로그 (P2002가 아닌 경우만)
+              if (process.env.NODE_ENV === 'development') {
+                console.error('API Error (full):', JSON.stringify(errorData, null, 2));
+              }
               // 여러 가능한 에러 메시지 필드 확인
               errorMessage = errorData.message || errorData.error?.message || errorData.error || errorData.errorMessage || errorMessage;
               
