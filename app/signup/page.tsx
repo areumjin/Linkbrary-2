@@ -141,8 +141,16 @@ function SignupPageContent() {
     if (!result.success) {
       // 더 자세한 에러 메시지 표시
       const errorMsg = result.error || '회원가입에 실패했습니다.';
-      console.error('Signup error:', result.error);
-      alert(errorMsg);
+      
+      // 이메일 중복 에러인 경우 이메일 필드에 에러 표시
+      if (errorMsg.includes('이미 가입된 이메일') || errorMsg.includes('이메일')) {
+        setEmailError('이미 가입된 이메일입니다.');
+        setEmailState('error');
+      } else {
+        // 기타 에러는 alert로 표시
+        alert(errorMsg);
+      }
+      
       setIsSubmitting(false);
       return;
     }

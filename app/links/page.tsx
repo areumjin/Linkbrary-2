@@ -39,7 +39,9 @@ export default function LinksPage() {
   const loadData = async () => {
     try {
       const [linksRes, foldersRes] = await Promise.all([
-        apiClient.getLinks(selectedFolder || undefined),
+        selectedFolder 
+          ? apiClient.getLinksByFolder(selectedFolder)
+          : apiClient.getLinks(),
         apiClient.getFolders(),
       ]);
       setLinks(linksRes.data);
@@ -133,7 +135,9 @@ export default function LinksPage() {
 
   const handleToggleFavorite = async (linkId: number) => {
     try {
-      await apiClient.toggleFavorite(linkId);
+      const link = links.find((l) => l.id === linkId);
+      if (!link) return;
+      await apiClient.toggleFavorite(linkId, !link.isFavorite);
       loadData();
     } catch (error) {
       console.error('Failed to toggle favorite:', error);
